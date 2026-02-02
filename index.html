@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تتبع المركبة 🛰️</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        body { background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { height: 60vh; width: 100%; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .card { border: none; border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; transition: transform 0.3s; }
+        .card:hover { transform: translateY(-5px); }
+        .icon-box { font-size: 2rem; margin-bottom: 10px; }
+        .status-badge { font-size: 0.9rem; padding: 5px 10px; border-radius: 20px; }
+        .bg-gps { background-color: #d4edda; color: #155724; } /* أخضر */
+        .bg-wifi { background-color: #cce5ff; color: #004085; } /* أزرق */
+        .bg-tower { background-color: #fff3cd; color: #856404; } /* برتقالي */
+    </style>
+</head>
+<body>
+
+<div class="container py-4">
+    <h2 class="text-center mb-4 fw-bold text-primary"><i class="fas fa-satellite-dish"></i> نظام التتبع الذكي</h2>
+
+    <div class="row text-center">
+        <div class="col-md-3 col-6">
+            <div class="card p-3">
+                <div class="icon-box text-info"><i class="fas fa-signal"></i></div>
+                <h6 class="text-muted">المصدر الحالي</h6>
+                <h5 id="sourceType" class="fw-bold">--</h5>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card p-3">
+                <div class="icon-box text-warning"><i class="fas fa-bullseye"></i></div>
+                <h6 class="text-muted">الدقة (هامش الخطأ)</h6>
+                <h5 id="accuracy" class="fw-bold">-- متر</h5>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card p-3">
+                <div class="icon-box text-danger"><i class="fas fa-tachometer-alt"></i></div>
+                <h6 class="text-muted">السرعة</h6>
+                <h5 id="speed" class="fw-bold">-- كم/س</h5>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card p-3">
+                <div class="icon-box text-success"><i class="fas fa-clock"></i></div>
+                <h6 class="text-muted">آخر تحديث</h6>
+                <h5 id="lastUpdate" class="fw-bold" style="font-size: 1rem;">--:--:--</h5>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-12">
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <div class="d-grid gap-2">
+        <a id="googleLink" href="#" target="_blank" class="btn btn-primary btn-lg shadow">
+            <i class="fas fa-map-marked-alt"></i> فتح الموقع في Google Maps
+        </a>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+<script>
+    // 🛑 ضع رابط الفايربيس هنا
+    const firebaseURL = "https://gps-tracker-534ae-default-rtdb.firebaseio.com/gps.json";
+
+    // إعداد الخريطة
+    var map = L.map('map').setView([33.3152, 44.3661], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    var carIcon = L.icon({
+        iconUrl: 'https://cdn-icons-png.flaticon.com/512/3097/3097180.png', // أيقونة سيارة
+        iconSize: [40, 40],
+        iconAnchor: [20, 20],
+        popupAnchor: [0, -20]
+    });
+
+    var marker = L.marker([0, 0], {icon: carIcon}).addTo(map);
+    var circle = L.circle([0, 0], {radius: 0}).addTo(map);
+
+    function fetchData() {
+        fetch(firebaseURL)
+            .then(response => response.json())
+            .then(data => {
+                if (data && data.lat && data.lng) {
+                    var lat = parseFloat(data.lat);
+                    var lng = parseFloat(data.lng);
+                    var acc = data.accuracy || 0;
+                    var type = data.type || "Unknown";
+                    var speed = data.speed || 0;
+                    
+                    // تحديث الخريطة
+                    var newLatLng = new L.LatLng(lat, lng);
+                    marker.setLatLng(newLatLng);
+                    circle.setLatLng(newLatLng);
+                    circle.setRadius(acc);
+                    map.setView(newLatLng);
+
+                    // تحديث النصوص
+                    document.getElementById('sourceType').innerText = type;
+                    document.getElementById('accuracy').innerText = acc + " متر";
+                    document.getElementById('speed').innerText = Math.round(speed) + " كم/س";
+                    
+                    var now = new Date();
+                    document.getElementById('lastUpdate').innerText = now.toLocaleTimeString();
+
+                    // تحديث زر جوجل
+                    document.getElementById('googleLink').href = `https://www.google.com/maps?q=${lat},${lng}`;
+
+                    // تلوين البطاقات حسب المصدر
+                    var sourceCard = document.getElementById('sourceType').parentElement;
+                    sourceCard.className = "card p-3 text-white"; // إعادة تعيين
+                    
+                    if (type.includes("GPS")) {
+                        sourceCard.classList.add("bg-success"); // أخضر للـ GPS
+                        circle.setStyle({color: 'green', fillColor: '#d4edda'});
+                    } else if (type.includes("WiFi")) {
+                        sourceCard.classList.add("bg-primary"); // أزرق للواي فاي
+                        circle.setStyle({color: 'blue', fillColor: '#cce5ff'});
+                    } else {
+                        sourceCard.classList.add("bg-warning"); // برتقالي للأبراج
+                        sourceCard.classList.remove("text-white"); // نص أسود للتباين
+                        circle.setStyle({color: 'orange', fillColor: '#fff3cd'});
+                    }
+
+                    marker.bindPopup(`<b>🚗 السيارة هنا</b><br>المصدر: ${type}<br>الدقة: ${acc}م`).openPopup();
+                }
+            })
+            .catch(error => console.error('Error:', error));
+    }
+
+    // التحديث كل 5 ثواني في المتصفح (الأردوينو يرسل كل 30)
+    setInterval(fetchData, 5000);
+    fetchData();
+</script>
+
+</body>
+</html>
